@@ -1,0 +1,281 @@
+[
+  {
+    "seq": 1,
+    "type": "SESSION_STARTED",
+    "payload": {
+      "duration_ms": 1500000,
+      "question_count": 2
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "ASKING_QUESTION",
+      "current_question_id": "qa",
+      "probe_depth": 0,
+      "time_used_ms": 0,
+      "generation_epoch": 0,
+      "coverage": {}
+    }
+  },
+  {
+    "seq": 2,
+    "type": "AI_RESPONSE_STARTED",
+    "payload": {
+      "utterance_id": "u1",
+      "action": "ask_question",
+      "text": "Tell me about caching.",
+      "sentence_count": 1,
+      "question_id": "qa"
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "ASKING_QUESTION",
+      "current_question_id": "qa",
+      "probe_depth": 0
+    }
+  },
+  {
+    "seq": 3,
+    "type": "AI_RESPONSE_COMPLETED",
+    "payload": {
+      "utterance_id": "u1",
+      "played_ms": 0,
+      "spoken_text": "Tell me about caching."
+    },
+    "generation_epoch": 0,
+    "state_update": null
+  },
+  {
+    "seq": 4,
+    "type": "SPEECH_STARTED",
+    "payload": {
+      "at_ms": 100
+    },
+    "generation_epoch": 0,
+    "state_update": null
+  },
+  {
+    "seq": 5,
+    "type": "TRANSCRIPT_FINAL",
+    "payload": {
+      "segment_id": "qa-s0",
+      "text": "I cache hot keys in redis with a ttl and invalidation",
+      "start_ms": 200,
+      "end_ms": 200,
+      "question_id": "qa",
+      "answer_committed": false
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "LISTENING"
+    }
+  },
+  {
+    "seq": 6,
+    "type": "ANSWER_COMMITTED",
+    "payload": {
+      "question_id": "qa",
+      "text": "I cache hot keys in redis with a ttl and invalidation",
+      "segment_count": 1,
+      "answer_committed": true
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "LISTENING",
+      "time_used_ms": 2700
+    }
+  },
+  {
+    "seq": 7,
+    "type": "AGENT_DECISION",
+    "payload": {
+      "action": "next_question",
+      "rule": "R4_sufficient",
+      "coverage": 1.0,
+      "overridden": false,
+      "used_llm_utterance": false,
+      "notes": [],
+      "judgment": {
+        "answer_summary": "summary",
+        "on_topic": true,
+        "addressed_points": [
+          "p1",
+          "p2"
+        ],
+        "depth": 5,
+        "candidate_asked_clarification": false,
+        "candidate_asked_repeat": false,
+        "injection_suspected": false,
+        "recommended_action": "next_question",
+        "probe_target": null,
+        "utterance": "Okay."
+      }
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "PROCESSING_ANSWER",
+      "probe_depth": 0,
+      "time_used_ms": 2700
+    }
+  },
+  {
+    "seq": 8,
+    "type": "NEXT_QUESTION",
+    "payload": {
+      "question_id": "qb",
+      "from_question_id": "qa"
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "ASKING_QUESTION",
+      "current_question_id": "qb",
+      "probe_depth": 0,
+      "coverage": {
+        "a": 1.0
+      }
+    }
+  },
+  {
+    "seq": 9,
+    "type": "AI_RESPONSE_STARTED",
+    "payload": {
+      "utterance_id": "u2",
+      "action": "ask_question",
+      "text": "Tell me about load balancing.",
+      "sentence_count": 1,
+      "question_id": "qb"
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "ASKING_QUESTION",
+      "current_question_id": "qb",
+      "probe_depth": 0
+    }
+  },
+  {
+    "seq": 10,
+    "type": "AI_RESPONSE_COMPLETED",
+    "payload": {
+      "utterance_id": "u2",
+      "played_ms": 0,
+      "spoken_text": "Tell me about load balancing."
+    },
+    "generation_epoch": 0,
+    "state_update": null
+  },
+  {
+    "seq": 11,
+    "type": "SPEECH_STARTED",
+    "payload": {
+      "at_ms": 10000
+    },
+    "generation_epoch": 0,
+    "state_update": null
+  },
+  {
+    "seq": 12,
+    "type": "TRANSCRIPT_FINAL",
+    "payload": {
+      "segment_id": "qb-s0",
+      "text": "I spread load with round robin across healthy nodes",
+      "start_ms": 10100,
+      "end_ms": 10100,
+      "question_id": "qb",
+      "answer_committed": false
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "LISTENING"
+    }
+  },
+  {
+    "seq": 13,
+    "type": "ANSWER_COMMITTED",
+    "payload": {
+      "question_id": "qb",
+      "text": "I spread load with round robin across healthy nodes",
+      "segment_count": 1,
+      "answer_committed": true
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "LISTENING",
+      "time_used_ms": 12600
+    }
+  },
+  {
+    "seq": 14,
+    "type": "AGENT_DECISION",
+    "payload": {
+      "action": "next_question",
+      "rule": "R4_sufficient",
+      "coverage": 1.0,
+      "overridden": false,
+      "used_llm_utterance": false,
+      "notes": [],
+      "judgment": {
+        "answer_summary": "summary",
+        "on_topic": true,
+        "addressed_points": [
+          "p3",
+          "p4"
+        ],
+        "depth": 5,
+        "candidate_asked_clarification": false,
+        "candidate_asked_repeat": false,
+        "injection_suspected": false,
+        "recommended_action": "next_question",
+        "probe_target": null,
+        "utterance": "Okay."
+      }
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "PROCESSING_ANSWER",
+      "probe_depth": 0,
+      "time_used_ms": 12600
+    }
+  },
+  {
+    "seq": 15,
+    "type": "AI_RESPONSE_STARTED",
+    "payload": {
+      "utterance_id": "u3",
+      "action": "closing",
+      "text": "Thank you. That's the end of the interview; the hiring team will be in touch.",
+      "sentence_count": 2
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "COMPLETING"
+    }
+  },
+  {
+    "seq": 16,
+    "type": "AI_RESPONSE_COMPLETED",
+    "payload": {
+      "utterance_id": "u3",
+      "played_ms": 0,
+      "spoken_text": "Thank you. That's the end of the interview; the hiring team will be in touch."
+    },
+    "generation_epoch": 0,
+    "state_update": null
+  },
+  {
+    "seq": 17,
+    "type": "SESSION_COMPLETED",
+    "payload": {
+      "reason": "plan_complete",
+      "completed_at_ms": 12600
+    },
+    "generation_epoch": 0,
+    "state_update": {
+      "state": "COMPLETED",
+      "current_question_id": null,
+      "time_used_ms": 12600,
+      "coverage": {
+        "a": 1.0,
+        "b": 1.0
+      }
+    }
+  }
+]

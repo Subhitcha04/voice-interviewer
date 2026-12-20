@@ -1,0 +1,54 @@
+# `docker compose up -d db`            -> just Postgres (what you need while running the API/web from source)
+# `docker compose --profile full up -d --build` -> Postgres + API (+ evaluation worker inside it) + web, all in containers.
+#   The `full` profile reads secrets from your shell / a root `.env` (see .env.example); it fails fast if one is missing.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: interviewer
+      POSTGRES_PASSWORD: interviewer
+      POSTGRES_DB: interviewer
+    ports:
+      # If a local Postgres already owns 5432, change the left side to 5433 and update DATABASE_URL.
+      - "5440:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs ONCE, on first creation of the volume only. To re-run: docker compose down -v
+      - ./infra/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interviewer -d interviewer"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    profiles: ["full"]
+    build: ./apps/api
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://interviewer:interviewer@db:5432/interviewer
+      GNANI_API_KEY: ${GNANI_API_KEY:?set GNANI_API_KEY}
+      GNANI_VOICE: ${GNANI_VOICE:-Shivani}
+      GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EVAL_PROVIDER: ${EVAL_PROVIDER:-auto}
+      SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:?set SESSION_TOKEN_SECRET (16+ random chars)}
+      RECRUITER_TOKEN: ${RECRUITER_TOKEN:?set RECRUITER_TOKEN}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      APP_ROLE: ${APP_ROLE:-all}
+      AUTO_MIGRATE: "1"
+
+  web:
+    profiles: ["full"]
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on: [api]
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:
