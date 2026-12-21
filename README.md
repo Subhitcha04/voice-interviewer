@@ -31,7 +31,7 @@ Each line of the brief, where it lives, and how far it is proven. "Drilled" mean
 | Share an interview link | HMAC-signed link, close/reopen, allow retry | Built, used in the real run |
 | Review completed interviews and decide advance/reject | `/report/[sid]`: scores, verified quotes, flags, transcript, decision + note + audit log | Built, used in the real run |
 | Candidate knows it is an AI and consents before recording | Disclosure screen, explicit consent, decline path; no ticket without a consent row; spoken AI disclosure as the first line | Built, used in the real run |
-| Natural, responsive live voice | Gnani streaming STT/TTS, AudioWorklets, local VAD barge-in | Built; latency not measured systematically (see below) |
+| Natural, responsive live voice | Gnani streaming STT/TTS, AudioWorklets, local VAD barge-in | Built; measured on one real interview, about 3.8 s perceived pause (see Verification status) |
 | Time budget, probe vs. move on | Time plan + deterministic `decide()` rules over a structured LLM judgement | Built; replayed deterministically in tests |
 | Talking over the interviewer | Local hold, server flush, only heard text recorded | Built; thresholds untuned |
 | Refresh / dropped connection / redeploy mid-interview | Postgres event log + lease with fencing epoch, "Welcome back" resume | Drilled (reconnect, takeover, redeploy); not drilled on the live deployment |
@@ -334,7 +334,7 @@ What has and has not been checked, stated plainly so nobody has to guess.
 - One real interview was run on the live deployment with real Gnani, Groq and evaluation and recorded in the demo video.
 
 **Not checked (treat as open)**
-- **Latency with real providers.** The design target is p50 under 1.2 s from end of speech to start of reply. There is no multi-interview measurement behind it; the dashboard shows the real number once interviews exist.
+- **Latency with real providers.** Measured on one real interview (n = 6 turns, Render free tier): LLM + TTS time-to-first-audio p50 1.4 s (range 1.3-2.7 s); end-of-turn hold p50 1.5 s (deliberate, longer after fragment-like answers); with Gnani's ~0.9 s final-transcript lag (Day-1 provider validation, not re-measured in this session) the candidate hears a reply about 3.8 s after they stop speaking on a normal turn, 5 s or more after short fragments. The old 1.2 s p50 target was not met. The hold window and the free-tier network path are the main tunable costs and are not yet optimised. One interview is too few for a p95.
 - **Audio across devices.** On wired headphones the first words of an interviewer line were once reported as inaudible and the cause was not found. Without headphones the interviewer's voice can leak into the microphone and trigger the interrupt logic. The 1.5 s barge-in resume, the 20 s segment timeout and the voice-activity thresholds are untuned guesses.
 - **Scale.** Only 25 simulated concurrent sessions on a 2-core machine. Per-pod capacity, database behaviour and the voice provider's concurrent-stream limit at 10,000 are estimates (`docs/SCALING.md`).
 - **Failure drills on the live deployment.** Redeploy and takeover were drilled locally, not on the hosted service.
