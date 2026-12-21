@@ -7,11 +7,41 @@ makes every hiring decision.
 
 ![Candidate live interview](docs/screenshots/candidate-live.png)
 
+| | |
+|---|---|
+| Live app | https://voice-interviewer-web.onrender.com/ (free tier: first load can take about a minute) |
+| Architecture page | https://voice-interviewer-web.onrender.com/architecture |
+| Demo video (4 min, includes a real interview) | https://youtu.be/JsKrKiaDOS8 |
+| Source | https://github.com/Subhitcha04/voice-interviewer |
+| Recruiter sign-in | access token `demo-recruiter-token` (demo deployment only, see [Demo login](#demo-login)) |
+
 > Screenshots in this README were captured from a local run that uses a **simulated** voice provider and **simulated** LLM
 > (`python -m scripts.e2e_local --realistic-text`). Scores, rationales and transcripts shown are placeholders, not output of the real models.
 
 ## Contents
-[Problem](#the-problem) · [Features](#features) · [Tech stack](#tech-stack-and-why) · [Architecture](#architecture) · [Database](#database-er-diagram) · [Setup](#setup) · [Environment variables](#environment-variables) · [Demo login](#demo-login) · [API](#api-documentation) · [Assumptions and limitations](#assumptions-and-known-limitations)
+[Requirement coverage](#requirement-coverage) | [Problem](#the-problem) | [Features](#features) | [Tech stack](#tech-stack-and-why) | [Architecture](#architecture) | [Database](#database-er-diagram) | [Setup](#setup) | [Deploy](#deployment) | [Verification status](#verification-status) | [Environment variables](#environment-variables) | [Demo login](#demo-login) | [API](#api-documentation) | [Assumptions and limitations](#assumptions-and-known-limitations)
+
+## Requirement coverage
+
+Each line of the brief, where it lives, and how far it is proven. "Drilled" means exercised by `scripts/e2e_local.py` against a simulated provider; "real run" means the recorded demo interview on the live deployment.
+
+| Brief | Where | Status |
+|---|---|---|
+| Recruiter sets up an interview around a role and criteria | `/new`, `app/product/draft.py`, `config_builder.py` | Built, used in the real run |
+| Share an interview link | HMAC-signed link, close/reopen, allow retry | Built, used in the real run |
+| Review completed interviews and decide advance/reject | `/report/[sid]`: scores, verified quotes, flags, transcript, decision + note + audit log | Built, used in the real run |
+| Candidate knows it is an AI and consents before recording | Disclosure screen, explicit consent, decline path; no ticket without a consent row; spoken AI disclosure as the first line | Built, used in the real run |
+| Natural, responsive live voice | Gnani streaming STT/TTS, AudioWorklets, local VAD barge-in | Built; latency not measured systematically (see below) |
+| Time budget, probe vs. move on | Time plan + deterministic `decide()` rules over a structured LLM judgement | Built; replayed deterministically in tests |
+| Talking over the interviewer | Local hold, server flush, only heard text recorded | Built; thresholds untuned |
+| Refresh / dropped connection / redeploy mid-interview | Postgres event log + lease with fencing epoch, "Welcome back" resume | Drilled (reconnect, takeover, redeploy); not drilled on the live deployment |
+| Fair, hard-to-game, evidence-backed evaluation | Word-for-word quote verifier, two scoring passes, evidence gate, injection ignored and flagged, scores ignore accent and fluency | Built; evaluation quality not validated as a hiring assessment |
+| Visibility into conversation quality and responsiveness | Per-interview and 7-day p50/p95 latency, hold time, probes, interruptions, disconnects; `/metrics` | Built |
+| Foundation that can evolve to 10,000+ concurrent interviews | Stateless pods, Postgres lease, separate worker, [`docs/SCALING.md`](docs/SCALING.md) | **Design only**; tested at 25 simulated concurrent sessions |
+| TypeScript / React / Next.js, Python / FastAPI, PostgreSQL | `apps/web`, `apps/api`, Postgres 16 | Built |
+| AI agent framework | Custom deterministic state machine plus typed, validated LLM calls (see [why](#tech-stack-and-why)) | Deliberate deviation: no off-the-shelf framework |
+| Gnani STT and TTS | `app/voice/` | Built, used in the real run |
+| `/architecture` page with diagrams | `apps/web/app/architecture/page.tsx` (4 SVG diagrams) | Built, live |
 
 ## The problem
 
@@ -64,8 +94,9 @@ This project aims at the middle: a conversation that feels live, and an evaluati
 | Live judge | **Groq (`gpt-oss-20b`, fallback `gpt-oss-120b`)** | Sub-second structured judgement of each answer. The LLM only returns a `TurnJudgment`; deterministic code chooses the next action, which keeps behaviour reproducible and replayable. |
 | Evaluation | **Gemini** (auto-discovered newest stable flash) or **Groq `gpt-oss-120b`** fallback | Evaluation is off the live path, so it can use a larger model and retry. Two-pass scoring plus a code-side quote verifier. |
 | Web | **Next.js 16, React 19, TypeScript, AudioWorklets** | App Router for the recruiter pages and candidate link; AudioWorklets give glitch-free capture/playback and local barge-in. Plain CSS, no UI framework to keep the bundle small. |
-| Tests | **pytest, vitest, Playwright (manual run)** | Pure logic is unit-tested; a fake Gnani + fake LLM lets the whole product run end to end without keys. |
-| Packaging | **Docker / docker-compose** | Postgres for development; optional `full` profile runs everything in containers (images not yet built in CI). |
+| Agent framework | **Custom deterministic state machine + Pydantic-validated LLM calls** | The hard problems are timers, barge-in, cancellation and partially played audio. They are driven by events, not model output, and a graph framework's checkpoints are coarser than what must be persisted (for example, that 3.4 s of a 7 s sentence was actually heard). The LLM returns a typed `TurnJudgment`; code chooses the action. Invalid output gets one repair retry, then a deterministic fallback line. The LLM boundary (`LlmTurnPort`) is swappable if interviews become multi-agent workflows. |
+| Tests | **pytest, vitest** | Pure logic is unit-tested; a fake Gnani + fake LLM lets the whole product run end to end without keys. Browser-level checks were done by hand (`docs/MANUAL_TESTS.md`); there is no automated Playwright suite. |
+| Packaging | **Docker / docker-compose** | Postgres for development; optional `full` profile runs everything in containers. There is no CI pipeline yet. |
 
 ## Architecture
 
@@ -257,7 +288,7 @@ cd apps\api
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m pytest -q                              # optional: ~320 tests, no keys needed
+python -m pytest -q                              # optional: 320 pass without Postgres, 358 with TEST_DATABASE_URL set; no keys needed
 python -m uvicorn app.main:app --port 8000       # starts the API and the evaluation worker
 # check:  http://localhost:8000/readyz  -> "ready": true
 
@@ -279,6 +310,36 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(32))"
 it cannot tell you anything about real speech or LLM quality.
 
 **Seed a demo interview** (API running, `RECRUITER_TOKEN` set): `python -m scripts.seed_demo` prints a candidate link.
+
+## Deployment
+
+The live demo runs the web app and the API as two services on a free-tier host, backed by one managed Postgres. Any host that can run two containers and a WebSocket-capable HTTP route will do.
+
+| Service | Source | Notes |
+|---|---|---|
+| API (+ evaluation worker, `APP_ROLE=all`) | `apps/api/Dockerfile` | Needs `DATABASE_URL`, `GNANI_API_KEY`, `GROQ_API_KEY`, `SESSION_TOKEN_SECRET`, `RECRUITER_TOKEN`; set `PUBLIC_WEB_URL` and `CORS_ORIGINS` to the web address. Schema is applied on startup (`AUTO_MIGRATE=1`). |
+| Web | `apps/web/Dockerfile` | `NEXT_PUBLIC_API_URL` is baked into the browser bundle at **build** time: set it as a build argument, not only a runtime variable. |
+| Postgres | managed Postgres 16 | One database; the event log, leases, jobs and reports all live here. |
+
+Health check: `GET /readyz` must return `"ready": true`. The WebSocket route must allow idle connections of more than 60 s. On a free tier the first request after idle can take about a minute while the service wakes, and a cold API pod ends any interview in progress, which the resume path then recovers.
+
+## Verification status
+
+What has and has not been checked, stated plainly so nobody has to guess.
+
+**Checked**
+- Automated: 320 pytest tests pass without Postgres and 358 with it; 94 vitest tests; `tsc` and `next build` clean.
+- Simulated full stack (`scripts/e2e_local.py`, fake Gnani + fake LLM): happy path, 25 concurrent sessions, reconnect, second-tab takeover and server-redeploy drills all pass.
+- A headless browser with a fake microphone walked the whole candidate and recruiter UI.
+- One real interview was run on the live deployment with real Gnani, Groq and evaluation and recorded in the demo video.
+
+**Not checked (treat as open)**
+- **Latency with real providers.** The design target is p50 under 1.2 s from end of speech to start of reply. There is no multi-interview measurement behind it; the dashboard shows the real number once interviews exist.
+- **Audio across devices.** On wired headphones the first words of an interviewer line were once reported as inaudible and the cause was not found. Without headphones the interviewer's voice can leak into the microphone and trigger the interrupt logic. The 1.5 s barge-in resume, the 20 s segment timeout and the voice-activity thresholds are untuned guesses.
+- **Scale.** Only 25 simulated concurrent sessions on a 2-core machine. Per-pod capacity, database behaviour and the voice provider's concurrent-stream limit at 10,000 are estimates (`docs/SCALING.md`).
+- **Failure drills on the live deployment.** Redeploy and takeover were drilled locally, not on the hosted service.
+- **Evaluation validity.** Quote verification and the evidence gate are enforced in code, but score quality has not been validated against human reviewers.
+- **Gemini model auto-discovery** needs a live key; without one, evaluation uses Groq.
 
 ## Environment variables
 
@@ -309,8 +370,10 @@ There are two roles. The product has **no user accounts and no seeded passwords*
 
 | Role | How to sign in | Demo value |
 |---|---|---|
-| **Recruiter / hiring team** | Open `http://localhost:3000` and enter the access token | Set `RECRUITER_TOKEN=demo-recruiter-token` in `.env` (any string works; use a strong one anywhere real) |
+| **Recruiter / hiring team** | Open the app and enter the access token | Demo deployment: `demo-recruiter-token`. Locally: set `RECRUITER_TOKEN` in `.env` (any string works; use a strong one anywhere real) |
 | **Candidate** | No login. Open the interview link the recruiter published, enter any name and email | Run `python -m scripts.seed_demo` to publish a demo interview and print its link |
+
+**The demo token is public.** Anyone who has it can read every interview on the demo deployment, so do not enter real candidate data there, and rotate `RECRUITER_TOKEN` after the review.
 
 Walk-through: sign in as the recruiter, create or open an interview, copy its link into a **private window** (use headphones) as the candidate, finish the interview,
 then return to the recruiter window and open the candidate once its status reads *Ready to review*. A competency is scored only after about 45 seconds of speech on it.
@@ -381,14 +444,18 @@ Invoke-RestMethod http://localhost:8000/readyz
 - A deployment can reach Gnani, Groq (and optionally Gemini) over the internet.
 
 **Known limitations (read before real use)**
-- **Not verified with real services.** Automated checks used a simulated voice provider and LLM. Real Gnani speech quality and latency, real LLM judgement, real microphones/speakers across browsers, and the Docker images have **not** been tested. `docs/DEMO.md` section 4 is the checklist to close that gap.
+- **Verification is partial.** One real interview was run and recorded; real-provider latency, audio quality across devices and behaviour under load are not measured. See [Verification status](#verification-status).
 - **No per-user authentication.** Hiring-team access is one shared token; anyone holding it sees every interview. Put SSO in front before wider use.
 - **Audio is not stored**, only transcripts and the event log. Disputes cannot be settled from a recording.
-- **Audio quality is not proven on real hardware.** Crackling and dropouts in the interviewer's voice were traced to the playback resampler overrunning the browser's audio deadline (about 11 ms per 200 ms of speech, now about 0.7 ms) and to odd-sized network chunks; both are fixed and unit-tested, but real speakers and headphones have not been re-tested. Without headphones, the interviewer's voice can still leak into the microphone and trigger the interrupt logic. The 1.5 s barge-in resume, the 20 s segment timeout (after it the platform forces the speech recogniser to finalise, so a long answer is no longer discarded as "I didn't hear you") and the voice-activity thresholds are untuned guesses. The interviewer is an original illustration, not a photoreal person: the voice provider exposes no viseme or avatar events, so the mouth follows the playback loudness, not individual sounds. To use a photo you are licensed to use, drop `portrait.jpg` into `apps/web/public/interviewer/` (see the README there). If the Gemini key is rejected and `EVAL_PROVIDER=auto`, evaluation falls back to Groq.
-- **Scale:** 10,000+ concurrent interviews is a designed-for target with a written plan ([`docs/SCALING.md`](docs/SCALING.md)), **not load-tested**. The tested figure is 25 concurrent interviews on a 2-core machine with a fake provider. The real ceiling is your speech provider's concurrent-stream limit.
+- **Gaming resistance is limited to the evaluation side.** Injected instructions are ignored and flagged, scores need verified quotes and enough speech, and each email gets one attempt. There is no identity check, no tab-switch or camera check, and no detection of a candidate reading a script or using another AI. One attempt per email is trivial to bypass with another address.
+- **No agent framework.** The interviewer is a custom state machine by design (see [Tech stack](#tech-stack-and-why)).
+- **No CI and no automated browser tests.** Checks are run by hand with the commands in `docs/DEMO.md`.
+- **Audio quality is not proven on real hardware.** Crackling and dropouts in the interviewer's voice were traced to the playback resampler overrunning the browser's audio deadline (about 11 ms per 200 ms of speech, now about 0.7 ms) and to odd-sized network chunks; both are fixed and unit-tested, but real speakers and headphones have not been re-tested. On wired headphones the first words of an interviewer line were once reported inaudible (cause not found). Without headphones, the interviewer's voice can still leak into the microphone and trigger the interrupt logic. The 1.5 s barge-in resume, the 20 s segment timeout (after it the platform forces the speech recogniser to finalise, so a long answer is no longer discarded as "I didn't hear you") and the voice-activity thresholds are untuned guesses. The interviewer is an original illustration, not a photoreal person: the voice provider exposes no viseme or avatar events, so the mouth follows the playback loudness, not individual sounds. To use a photo you are licensed to use, drop `portrait.jpg` into `apps/web/public/interviewer/` (see the README there). If the Gemini key is rejected and `EVAL_PROVIDER=auto`, evaluation falls back to Groq.
+- **Scale:** 10,000+ concurrent interviews is a designed-for target with a written plan ([`docs/SCALING.md`](docs/SCALING.md)), **not load-tested**. PgBouncer, event-log partitioning and read replicas are described, not implemented. The tested figure is 25 concurrent interviews on a 2-core machine with a fake provider. The real ceiling is your speech provider's concurrent-stream limit.
 - **Rate limits** are in memory per process: they stop a careless script, not a distributed attacker.
 - **Question screening** for protected characteristics is a keyword safety net, not legal review. The evaluation is a decision aid and is not validated as a hiring assessment; check your local rules on automated interviewing and candidate consent.
 - Interviews are online-only; there is no proctoring or identity verification.
+- Planning documents in `docs/` (`BLUEPRINT.md`, `BUILD_PLAN.md`, `PROGRESS.md`) are working notes from the build, not product documentation; `docs/PROGRESS.md` predates the first real-provider run.
 
 ## Repository layout
 
